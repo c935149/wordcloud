@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中文文字雲產生器</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- WordCloud2.js 用於繪製文字雲 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* 確保畫布有固定比例與最大寬度 */
+        #canvas-container {
+            width: 100%;
+            /* 加上固定最小高度，防止在某些瀏覽器中高度坍塌 */
+            min-height: 400px;
+            aspect-ratio: 4/3;
+            margin: 0 auto;
+            position: relative;
+        }
+        #wordcloud-canvas {
+            width: 100%;
+            height: 100%;
+            background-color: #111827; /* Tailwind gray-900 */
+            border-radius: 0.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen font-sans">
+
+    <div class="max-w-7xl mx-auto px-4 py-8">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-blue-600 mb-2"><i class="fa-solid fa-cloud"></i> 中文文字雲產生器</h1>
+            <p class="text-gray-500">純前端處理，免安裝、無亂碼、支援文字檔上傳</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- 左側：輸入與設定區 -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- 文字輸入區塊 -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h2 class="text-lg font-semibold mb-4"><i class="fa-solid fa-pen-to-square text-gray-400"></i> 1. 輸入文字</h2>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">上傳 .txt 文字檔</label>
+                        <div class="flex items-center justify-center w-full">
+                            <label for="file-upload" class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition">
+                                <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                                    <i class="fa-solid fa-file-arrow-up text-2xl text-gray-400 mb-2"></i>
+                                    <p class="text-sm text-gray-500"><span class="font-semibold">點擊上傳</span> 或拖曳檔案至此</p>
+                                </div>
+                                <input id="file-upload" type="file" accept=".txt" class="hidden" />
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">或直接貼上文字</label>
+                        <!-- 預設放入 Uber 與 Foodpanda 新聞片段供測試 -->
+                        <textarea id="text-input" rows="8" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none" placeholder="請在此貼上文章內容..."></textarea>
+                    </div>
+                </div>
+
+                <!-- 設定區塊 -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <h2 class="text-lg font-semibold mb-4"><i class="fa-solid fa-gear text-gray-400"></i> 2. 進階設定</h2>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">停用詞 (過濾不要的字詞，用逗號分隔)</label>
+                        <textarea id="stopwords-input" rows="3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none">我,在,的,是,與,及,等,也,就,有,不,這,會,為,以,上,中,後,對,從,而,了,他,她,它,我們,他們,一個,可以,這個,沒有,因為,所以,但是,和,或,說,將,於,被,都,讓,更,能,並,向,到,已經,其,還,要,過,去,來</textarea>
+                    </div>
+                </div>
+
+                <!-- 產生按鈕 -->
+                <button id="generate-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition duration-200 flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> 產生文字雲
+                </button>
+            </div>
+
+            <!-- 右側：文字雲顯示區 -->
+            <div class="lg:col-span-7">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 h-full flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold"><i class="fa-solid fa-image text-gray-400"></i> 文字雲結果</h2>
+                        <button id="download-btn" class="text-blue-600 hover:text-blue-800 text-sm font-medium transition flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-md">
+                            <i class="fa-solid fa-download"></i> 下載圖片
+                        </button>
+                    </div>
+                    
+                    <div class="flex-grow flex items-center justify-center bg-gray-900 rounded-lg p-2" id="canvas-container">
+                        <canvas id="wordcloud-canvas"></canvas>
+                        
+                        <!-- 載入中遮罩 -->
+                        <div id="loading-overlay" class="absolute inset-0 bg-gray-900/80 flex flex-col items-center justify-center rounded-lg hidden">
+                            <i class="fa-solid fa-circle-notch fa-spin text-4xl text-blue-500 mb-3"></i>
+                            <p class="text-white mt-2">分析與繪製中...</p>
+                        </div>
+                    </div>
+
+                    <!-- 詞頻統計預覽 -->
+                    <div class="mt-6">
+                        <h3 class="text-sm font-medium text-gray-700 mb-3">熱門關鍵字 Top 10</h3>
+                        <div id="top-words-container" class="flex flex-wrap gap-2">
+                            <span class="text-sm text-gray-400">尚未產生</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const textInput = document.getElementById('text-input');
+            const fileUpload = document.getElementById('file-upload');
+            const stopwordsInput = document.getElementById('stopwords-input');
+            const generateBtn = document.getElementById('generate-btn');
+            const downloadBtn = document.getElementById('download-btn');
+            const canvas = document.getElementById('wordcloud-canvas');
+            const canvasContainer = document.getElementById('canvas-container');
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const topWordsContainer = document.getElementById('top-words-container');
+
+            // 預設填入測試新聞
+            textInput.value = `Uber 宣布以 9.5 億美元現金併購台灣 foodpanda 業務，這項交易預計於 2025 年上半年完成，震撼了台灣的外送市場。Uber 執行長表示，這項併購將有助於整合雙方資源，提供更有效率的服務給消費者及商家。台灣外送平台競爭激烈，這次整合代表著整體版圖的重大改變。許多消費者關心未來的外送費用與會員權益是否會受影響。`;
+
+            // 處理檔案上傳
+            fileUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    textInput.value = event.target.result;
+                };
+                reader.onerror = () => {
+                    alert('檔案讀取失敗，請確認檔案格式是否為文字檔。');
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+            });
+
+            // 進行中文斷詞與詞頻計算
+            function processText(text, stopwords) {
+                if (!window.Intl || !window.Intl.Segmenter) {
+                    alert("您的瀏覽器不支援內建中文斷詞 (Intl.Segmenter)，請更新瀏覽器。");
+                    return [];
+                }
+
+                const segmenter = new Intl.Segmenter('zh-TW', { granularity: 'word' });
+                const segments = segmenter.segment(text);
+                const counts = {};
+                
+                const stopWordsSet = new Set(stopwords.split(',').map(s => s.trim()).filter(s => s));
+
+                for (const { segment, isWordLike } of segments) {
+                    const word = segment.trim();
+                    const isNumber = /^\d+$/.test(word);
+                    const isEnglishPunctuation = /^[.,\/#!$%\^&\*;:{}=\-_`~()]+$/.test(word);
+
+                    if (isWordLike && word.length > 1 && !isNumber && !isEnglishPunctuation) {
+                        if (!stopWordsSet.has(word)) {
+                            counts[word] = (counts[word] || 0) + 1;
+                        }
+                    }
+                }
+
+                return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+            }
+
+            // 繪製文字雲
+            function drawWordCloud() {
+                const text = textInput.value.trim();
+                if (!text) {
+                    alert('請輸入或上傳要分析的文字！');
+                    return;
+                }
+
+                loadingOverlay.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    const stopwords = stopwordsInput.value;
+                    const wordList = processText(text, stopwords);
+
+                    if (wordList.length === 0) {
+                        alert('找不到可用的詞彙，請檢查文字內容或放寬停用詞設定。');
+                        loadingOverlay.classList.add('hidden');
+                        return;
+                    }
+
+                    const topWords = wordList.slice(0, 100); // 減少單字量讓繪圖更穩
+                    
+                    // 顯示 Top 10 標籤
+                    topWordsContainer.innerHTML = '';
+                    topWords.slice(0, 10).forEach(([word, count], index) => {
+                        const colors = ['bg-red-100 text-red-800', 'bg-orange-100 text-orange-800', 'bg-yellow-100 text-yellow-800', 'bg-green-100 text-green-800', 'bg-blue-100 text-blue-800'];
+                        const colorClass = index < 5 ? colors[index] : 'bg-gray-100 text-gray-800';
+                        const span = document.createElement('span');
+                        span.className = `px-3 py-1 rounded-full text-xs font-semibold ${colorClass}`;
+                        span.textContent = `${word} (${count})`;
+                        topWordsContainer.appendChild(span);
+                    });
+
+                    // 確保取得正確的容器尺寸
+                    const rect = canvasContainer.getBoundingClientRect();
+                    const width = rect.width || 600;
+                    const height = rect.height || 450;
+                    
+                    // 設定 Canvas 實際像素
+                    canvas.width = width;
+                    canvas.height = height;
+
+                    // 正規化字體大小 (最高頻率的字給定最大值 20)
+                    const maxFreq = topWords[0][1];
+                    const scaledList = topWords.map(([word, freq]) => {
+                        let size = (freq / maxFreq) * 20;
+                        if (size < 3) size = 3; // 保底大小
+                        return [word, size];
+                    });
+
+                    // 更穩定的 WordCloud 設定
+                    WordCloud(canvas, {
+                        list: scaledList,
+                        fontFamily: '"Microsoft JhengHei", "PingFang TC", sans-serif',
+                        fontWeight: 'bold',
+                        color: 'random-light',
+                        backgroundColor: '#111827',
+                        rotateRatio: 0.2, // 降低旋轉機率
+                        rotationSteps: 2,
+                        gridSize: 8,
+                        weightFactor: function(size) {
+                            // 根據畫面寬度決定縮放比例，確保字不會太大或太小
+                            return size * (width / 250); 
+                        },
+                        drawOutOfBound: false,
+                        shrinkToFit: true,
+                        abortThreshold: 2000 // 防止過載
+                    });
+
+                    // 監聽繪製完成事件
+                    canvas.addEventListener('wordcloudstop', function() {
+                        loadingOverlay.classList.add('hidden');
+                    }, { once: true });
+
+                    // 如果套件出現錯誤沒有觸發 stop，設定一個保底的關閉機制
+                    setTimeout(() => {
+                        loadingOverlay.classList.add('hidden');
+                    }, 3000);
+
+                }, 100);
+            }
+
+            generateBtn.addEventListener('click', drawWordCloud);
+
+            downloadBtn.addEventListener('click', () => {
+                const dataURL = canvas.toDataURL('image/png');
+                if (dataURL === document.createElement('canvas').toDataURL('image/png')) {
+                    alert('畫布空白，請先產生文字雲！');
+                    return;
+                }
+                const a = document.createElement('a');
+                a.href = dataURL;
+                a.download = `wordcloud_${new Date().getTime()}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            });
+
+            // 確保網頁載入後，稍等一下再畫，避免抓不到容器寬高
+            setTimeout(drawWordCloud, 300);
+        });
+    </script>
+</body>
+</html>
